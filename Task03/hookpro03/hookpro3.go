@@ -1,7 +1,6 @@
 package hookpro03
 
 import (
-	"fmt"
 	"gorm.io/gorm"
 )
 
@@ -36,49 +35,23 @@ type Comment struct {
 	Post    Post `gorm:"foreignKey:PostId"` // 添加反向关联
 }
 
-func (p *Post) After
-Create(tx *gorm.DB) (err error) {
-
-	result := tx.Model(&User{}).
-		Where("id = ?", p.UserId).
-		Update("post_count", gorm.Expr("post_count + ?", 1))
-
-	if result.Error != nil {
-		return fmt.Errorf("更新用户文章计数失败: %v", result.Error)
-	}
-	fmt.Printf("✅ 用户(ID:%d)的文章计数+1\n", p.UserId)
-	return nil
-
-	/*	user := User{}
-		tx.Where("ID = ?", p.UserId).Find(&user)
-		user.PostCount = user.PostCount + 1
-		tx.Save(&user)
-		return*/
-	//db.Model(hookpro01.User{}).Where("ID = ?", p.User.ID).Update(user, p.User.ID)
+func (p *Post) AfterCreate(tx *gorm.DB) (err error) {
+	user := User{}
+	tx.Where("ID = ?", p.UserId).Find(&user)
+	user.PostCount = user.PostCount + 1
+	tx.Save(&user)
+	return
 }
 
 func (c *Comment) AfterDelete(tx *gorm.DB) (err error) {
 
-	var commentCount int64
-	tx.Model(&Comment{}).Where("post_id = ?", c.PostId).Count(&commentCount)
-	if commentCount == 0 {
-		result := tx.Model(&Post{}).Where("id = ?", c.PostId).Update("comment_count", 0)
-
-		if result.Error != nil {
-			return fmt.Errorf("更新文章评论状态失败: %v", result.Error)
-		}
-		fmt.Printf("✅ 文章(ID:%d)已无评论，评论数清零\n", c.PostId)
+	post := Post{}
+	tx.Where("ID = ?", c.PostId).Find(&post)
+	if len(post.Comment) == 0 {
+		post.CommentCount = "无评论"
 	}
-	return nil
-	/*
-		post := Post{}
-		tx.Where("ID = ?", c.PostId).Find(&post)
-		if len(post.Comment) == 0 {
-			post.CommentCount = "无评论"
-		}
-		tx.Save(&post)
-		return*/
-	//db.Model(hookpro01.User{}).Where("ID = ?", p.User.ID).Update(user, p.User.ID)
+	tx.Save(&post)
+	return
 }
 
 func Run(db *gorm.DB) {
@@ -92,16 +65,10 @@ func Run(db *gorm.DB) {
 			UserId: 3,
 		}
 		db.Create(&post)*/
-	/*	comments := []Comment{}
-		db.Where("post_id = ?", 18).Find(&comments)
-		for _, comment := range comments {
-			db.Delete(&comment)
-		}*/
-	//db.Where("post_id = ?", 18).Delete(&Comment{})
-
 	comments := []Comment{}
 	db.Where("post_id = ?", 18).Find(&comments)
 	for _, comment := range comments {
-		db.Delete(&comment) // 这会触发 AfterDelete 钩子
+		db.Delete(&comment)
 	}
+	//db.Where("post_id = ?", 18).Delete(&Comment{})
 }
